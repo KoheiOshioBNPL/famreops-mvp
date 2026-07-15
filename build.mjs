@@ -1,4 +1,3 @@
-// scripts/build-html.mjs
 // src/FamReOps.jsx から自己完結型 index.html を再構築する
 
 import { build } from "esbuild";
@@ -10,37 +9,34 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 const projectRoot = process.cwd();
 const componentPath = resolve(projectRoot, "src/FamReOps.jsx");
 const outputPath = resolve(projectRoot, "index.html");
 
 const tmp = mkdtempSync(join(tmpdir(), "famreops-"));
-const entryPath = join(tmp, "main.jsx");
 const jsPath = join(tmp, "app.js");
 const tailwindInputPath = join(tmp, "tw.css");
 const cssPath = join(tmp, "out.css");
 
-const componentUrl = pathToFileURL(componentPath).href;
-
-writeFileSync(
-  entryPath,
-  [
-    `import React from "react";`,
-    `import { createRoot } from "react-dom/client";`,
-    `import FamReOps from ${JSON.stringify(componentUrl)};`,
-    `createRoot(document.getElementById("root")).render(`,
-    `  React.createElement(FamReOps)`,
-    `);`,
-    ``,
-  ].join("\n"),
-  "utf8",
-);
-
+// 一時フォルダにmain.jsxを作らず、プロジェクト直下を基準にビルドする
 await build({
-  entryPoints: [entryPath],
+  stdin: {
+    contents: `
+      import React from "react";
+      import { createRoot } from "react-dom/client";
+      import FamReOps from "./src/FamReOps.jsx";
+
+      createRoot(document.getElementById("root")).render(
+        React.createElement(FamReOps)
+      );
+    `,
+    resolveDir: projectRoot,
+    sourcefile: "main.jsx",
+    loader: "jsx",
+  },
   bundle: true,
+  platform: "browser",
   format: "iife",
   minify: true,
   loader: {
@@ -53,14 +49,13 @@ await build({
   outfile: jsPath,
 });
 
+// Tailwind CSSを生成
 writeFileSync(
   tailwindInputPath,
-  [
-    "@tailwind base;",
-    "@tailwind components;",
-    "@tailwind utilities;",
-    "",
-  ].join("\n"),
+  `@tailwind base;
+@tailwind components;
+@tailwind utilities;
+`,
   "utf8",
 );
 
@@ -90,10 +85,12 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+
 <meta
   name="description"
   content="熟年別居・卒婚に伴う住まい、荷物、家財の段取りを整理するFamReOps試作版"
 >
+
 <title>暮らし再編コンシェルジュ｜FamReOps MVP</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -104,21 +101,25 @@ const html = `<!doctype html>
 >
 
 <style>${css}</style>
+
 <style>
-html,body {
+html, body {
   margin: 0;
   padding: 0;
   background: #fafaf8;
   -webkit-font-smoothing: antialiased;
 }
+
 body {
   font-family: "Noto Sans JP", sans-serif;
 }
+
 #root {
   min-height: 100vh;
 }
 </style>
 </head>
+
 <body>
 <div id="root"></div>
 <script>${js}</script>
